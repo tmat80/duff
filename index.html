@@ -50,7 +50,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <header class="top"><div class="wrap">
  <div class="brand"><span class="mark gk">α</span><div><b>Duff Greek trainer</b><span>Vocabulary &amp; paradigms · The Elements of New Testament Greek</span></div></div>
  <nav class="tabs" id="tabs">
-  <button data-v="vocab">Vocabulary</button><button data-v="para">Paradigms</button><button data-v="hints">Hints</button><button data-v="prog">Progress</button>
+  <button data-v="vocab">Vocabulary</button><button data-v="para">Paradigms</button><button data-v="coach">Coach</button><button data-v="hints">Hints</button><button data-v="prog">Progress</button>
  </nav>
  <div class="streak" id="streak"></div>
 </div></header>
@@ -229,6 +229,11 @@ table.pgrid td{padding:3px 5px}table.pgrid th{font-size:13px}
 @media(hover:hover){.gcell:hover:not(:disabled){border-color:var(--blue);border-style:solid;background:var(--sel)}}
 .gcell.ok{background:var(--goodbg);border:1px solid var(--good)}.gcell.no{background:var(--badbg);border:1px solid var(--bad)}.gcell:disabled{cursor:default}
 .cell.shake{animation:shake .35s}.cell.ok.late{background:color-mix(in srgb,var(--sel) 70%,var(--goodbg))}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
+.ccard h3{font-size:24px;margin:2px 0 6px}.ccard p{margin:0 0 8px;line-height:1.55}
+.cnt{font-family:"EB Garamond",Georgia,serif;font-size:34px;line-height:1;color:var(--acc)}
+.cex{margin:4px 0 10px;padding-left:18px;font-size:17px;color:var(--mute)}.cex li{margin:2px 0}
+.coachline{margin-top:8px;font-size:15px;font-weight:600;color:var(--acc)}
 @media(max-width:760px){.plo{grid-template-columns:minmax(0,1fr)}.plist{display:none}.pmob{display:block;margin-bottom:12px}.pmob select{width:100%}.pmob .btn{width:100%;margin-top:8px}.brand span{display:none}.brand b{font-size:22px}.top .wrap{gap:8px 12px}}
 @media(max-width:480px){.cell{font-size:18px;min-width:76px}.opt.gk{font-size:21px}.tabs button{padding:6px 12px}}
 </style>
@@ -828,7 +833,7 @@ const dots=w=>{const b=(S.w[w.id]||{}).b||0;return '<span class="dots" title="Ma
 let view='vocab';
 function go(v){view=v;try{history.replaceState(null,'','#'+v)}catch(e){}document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));render()}
 $('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(b.dataset.v)});
-function render(){stopTimers();window.__fastChanged=null;document.body.classList.remove('classon');document.querySelectorAll('.modal').forEach(m=>m.remove());({vocab:renderVocab,para:renderPara,hints:renderHints,prog:renderProg}[view]||renderVocab)()}
+function render(){stopTimers();window.__fastChanged=null;document.body.classList.remove('classon');document.querySelectorAll('.modal').forEach(m=>m.remove());({vocab:renderVocab,para:renderPara,coach:renderCoach,hints:renderHints,prog:renderProg}[view]||renderVocab)();drawCoachTab()}
 let timers=[];const stopTimers=()=>{timers.forEach(clearInterval);timers=[];document.onkeydown=null};
 const app=$('#app');
 
@@ -927,7 +932,7 @@ function distract(w,dir,n=3){
  return out}
 function vocabQ(w,dir){
  if(dir==='mix')dir=Math.random()<.5?'g2e':'e2g';
- const opts=shuf([w,...distract(w,dir)]).map(x=>({t:dir==='g2e'?x.enFull:x.gr,gk:dir==='e2g',ok:x===w}));
+ const opts=shuf([w,...distract(w,dir)]).map(x=>({t:dir==='g2e'?x.enFull:x.gr,gk:dir==='e2g',ok:x===w,w:x}));
  return {w,prompt:dir==='g2e'?w.gr:w.enFull,pgk:dir==='g2e',sub:`${POSN[w.pos]} · Ch. ${w.ch}`,opts,answer:dir==='g2e'?w.enFull:w.gr,dir}}
 function engAccept(w,ans){
  const norm=s=>s.toLowerCase().replace(/\(.*?\)/g,' ').replace(/[‘’'“”".!?]/g,'').replace(/\b(i|to|the|a|an|am)\b/g,' ').replace(/\s+/g,' ').trim();
@@ -947,7 +952,7 @@ function runQuiz({title,qs,onAnswer,timed=0,onDone,typedOK=false}){
  function draw(){
   if(!$('#stg'))return;
   if(!timed&&i>=qList.length)return finish();
-  const Q=q();locked=false;clearTimeout(adv);adv=null;const grid=S.fast&&Q.grid&&!timed;
+  const Q=q();window.__q=Q;locked=false;clearTimeout(adv);adv=null;const grid=S.fast&&Q.grid&&!timed;
   const typed=typedOK&&S.typed&&Q.dir==='g2e';
   $('#stg').innerHTML=(timed?'':`<div class="prog"><i style="width:${i/qList.length*100}%"></i></div>`)+`
   <div class="qcard"><div class="qsub">${esc(Q.ctx||'')}</div>${Q.promptHTML?Q.promptHTML:`<div class="qprompt ${Q.pgk?'gk':'en'}">${esc(Q.prompt)}</div>`}<div class="qsub">${esc(grid?'Tap the cell where this form belongs':(Q.sub||''))}</div>
@@ -957,30 +962,31 @@ function runQuiz({title,qs,onAnswer,timed=0,onDone,typedOK=false}){
   Q.dims?Q.dims.map((d,di)=>`<div class="dim"><span class="lab">${esc(d.label)}</span><div class="row">${d.opts.map((o,oi)=>`<button class="chip" data-d="${di}" data-o="${oi}">${esc(o)}</button>`).join('')}</div></div>`).join('')+`<div style="margin-top:14px"><button class="btn" id="dchk" disabled>Check</button></div>`:
   `<div class="opts">${Q.opts.map((o,k)=>`<button class="opt ${o.gk?'gk':''}" data-k="${k}"><span class="k">${k+1}</span><span>${esc(o.t)}</span></button>`).join('')}</div>`}
   <div class="fb" id="fb"></div><div id="nx"></div></div>${timed?'':`<p class="muted small" style="text-align:center">Question ${i+1} of ${qList.length}${Q.dims?'':' · keys 1–4'}${S.fast?' · right answers move on by themselves':' · Enter for next'}</p>`}`;
-  if(typed){const ti=$('#ti');ti.focus();$('#tf').onsubmit=e=>{e.preventDefault();if(locked)return;const ok=engAccept(Q.w,ti.value);resolve(ok,null,ok?undefined:ti.value)};
+  if(typed){const ti=$('#ti');ti.focus();$('#tf').onsubmit=e=>{e.preventDefault();if(locked)return;const ok=engAccept(Q.w,ti.value);resolve(ok,null,ok?undefined:ti.value,{typed:ti.value})};
    if(S.fast)ti.oninput=()=>{if(!locked&&ti.value.trim().length>1&&engAccept(Q.w,ti.value)){ti.disabled=true;resolve(true)}}}
   else if(grid){$('#stg').querySelectorAll('.gcell[data-r]').forEach(b=>b.onclick=()=>{if(locked)return;const r=+b.dataset.r,c=+b.dataset.c;const ok=Q.grid.good.some(([gr,gc])=>gr===r&&gc===c);
-    $('#stg').querySelectorAll('.gcell[data-r]').forEach(x=>{const xr=+x.dataset.r,xc=+x.dataset.c;if(Q.grid.good.some(([gr,gc])=>gr===xr&&gc===xc)){x.classList.add('ok');x.textContent=Q.prompt}else if(x===b)x.classList.add('no');x.disabled=true});resolve(ok)})}
+    $('#stg').querySelectorAll('.gcell[data-r]').forEach(x=>{const xr=+x.dataset.r,xc=+x.dataset.c;if(Q.grid.good.some(([gr,gc])=>gr===xr&&gc===xc)){x.classList.add('ok');x.textContent=Q.prompt}else if(x===b)x.classList.add('no');x.disabled=true});resolve(ok,null,undefined,{grid:{r,c}})})}
   else if(Q.multi){const sel=new Set();
    $('#stg').querySelectorAll('.chip[data-m]').forEach(b=>b.onclick=()=>{if(locked)return;const o=+b.dataset.m;sel.has(o)?sel.delete(o):sel.add(o);b.setAttribute('aria-pressed',sel.has(o));$('#mchk').disabled=!sel.size});
    $('#mchk').onclick=()=>{if(locked)return;const good=new Set(Q.multi.correct);const ok=sel.size===good.size&&[...sel].every(x=>good.has(x));
-    $('#stg').querySelectorAll('.chip[data-m]').forEach(x=>{const o=+x.dataset.m;x.setAttribute('aria-pressed','false');if(good.has(o))x.classList.add('ok');else if(sel.has(o))x.classList.add('no')});resolve(ok)}}
+    $('#stg').querySelectorAll('.chip[data-m]').forEach(x=>{const o=+x.dataset.m;x.setAttribute('aria-pressed','false');if(good.has(o))x.classList.add('ok');else if(sel.has(o))x.classList.add('no')});resolve(ok,null,undefined,{sel:[...sel]})}}
   else if(Q.dims){const ch=Q.dims.map(()=>null);
    $('#stg').querySelectorAll('.dim .chip').forEach(b=>b.onclick=()=>{if(locked)return;const d=+b.dataset.d;ch[d]=+b.dataset.o;$('#stg').querySelectorAll(`.chip[data-d="${d}"]`).forEach(x=>x.setAttribute('aria-pressed',x===b));$('#dchk').disabled=ch.some(x=>x===null)});
    $('#dchk').onclick=()=>{if(locked)return;const ok=Q.check(ch);
     Q.dims.forEach((d,di)=>{const good=Q.goodFor(di);$('#stg').querySelectorAll(`.chip[data-d="${di}"]`).forEach(x=>{const o=+x.dataset.o;if(good.includes(o))x.classList.add('ok');else if(o===ch[di])x.classList.add('no')})});
-    resolve(ok)}}
+    resolve(ok,null,undefined,{dims:ch.slice()})}}
   else $('#stg').querySelectorAll('.opt').forEach(b=>b.onclick=()=>choose(+b.dataset.k));
  }
  function choose(k){if(locked)return;const Q=q();const ok=Q.opts[k].ok;
-  $('#stg').querySelectorAll('.opt').forEach((b,j)=>{if(Q.opts[j].ok)b.classList.add('ok');else if(j===k)b.classList.add('no');b.disabled=true});resolve(ok)}
- function resolve(ok,_,typedVal){locked=true;const Q=q();
+  $('#stg').querySelectorAll('.opt').forEach((b,j)=>{if(Q.opts[j].ok)b.classList.add('ok');else if(j===k)b.classList.add('no');b.disabled=true});resolve(ok,null,undefined,{k})}
+ function resolve(ok,_,typedVal,info){locked=true;const Q=q();let cps=[];try{cps=coachNote(Q,ok,info)}catch(e){}
   if(ok){right++;streakN++;best=Math.max(best,streakN)}else{streakN=0;missed.push(Q)}
   onAnswer&&onAnswer(Q,ok);
   const fb=$('#fb');fb.className='fb '+(ok?'ok':'no');
   fb.innerHTML=ok?(['Right!','Correct.','Well done.','Yes!'][Math.floor(Math.random()*4)]):(`Answer: <span class="${Q.answerGk||(Q.dir==='e2g')?'gk':''}" style="font-size:1.2em">${esc(Q.answer)}</span>`);
   if(!ok&&typedVal!==undefined){$('#nx').innerHTML=`<button class="btn alt" id="ovr" style="margin-top:8px">I was right – count it</button>`;$('#ovr').onclick=()=>{right++;missed.pop();onAnswer&&onAnswer(Q,true,true);fb.className='fb ok';fb.textContent='Counted as right.';$('#ovr').remove();if(S.fast)adv=setTimeout(advance,500)}}
   if(Q.explain)fb.insertAdjacentHTML('beforeend',`<div class="explain">${Q.explain}</div>`);
+  if(cps.length&&!timed){const P=CP[cps[0]];fb.insertAdjacentHTML('beforeend',`<div class="coachline">Coach: ${esc(P.t)} <button class="linkb" data-h="${P.h}">[?] why</button></div>`)}
   upd();
   if(timed){setTimeout(()=>{if(!$('#stg .qcard'))return;i++;draw()},ok?350:900)}else{addNext();
    if(S.fast&&ok)adv=setTimeout(advance,Q.explain?1500:700);
@@ -1031,7 +1037,7 @@ function startBlitz(p){
 function startGender(p){
  const nouns=p.filter(w=>w.pos==='noun'&&w.gender);
  if(nouns.length<2){toast('No nouns in this selection – try other chapters.');return}
- const mk=w=>{const disp=w.gr.replace(/,\s*(ὁ|ἡ|το|τα)$/,'');return {w,prompt:disp,pgk:true,sub:w.en,ctx:'Which article goes with this noun?',opts:['masc','fem','neut'].map(g=>({t:GEN[g]+'  ('+g+'.)',gk:true,ok:g===w.gender})),answer:GEN[w.gender]+' '+disp,answerGk:true,remake:()=>mk(w)}};
+ const mk=w=>{const disp=w.gr.replace(/,\s*(ὁ|ἡ|το|τα)$/,'');return {w,gender:true,prompt:disp,pgk:true,sub:w.en,ctx:'Which article goes with this noun?',opts:['masc','fem','neut'].map(g=>({t:GEN[g]+'  ('+g+'.)',gk:true,ok:g===w.gender})),answer:GEN[w.gender]+' '+disp,answerGk:true,remake:()=>mk(w)}};
  const go=()=>runQuiz({title:'Gender & article',qs:smartOrder(nouns).slice(0,20).map(mk),onAnswer:(Q,ok)=>tick()});
  window.__again=go;go();
 }
@@ -1172,13 +1178,13 @@ function pQs(t,mode){
     goodFor:di=>[...new Set(same.filter(x=>dims.every((d,dj)=>dj===di||true)).map(x=>x[dims[di].key]))],
     grid:(()=>{const rIdx=rowDim?t.rows.map((_,i)=>i):[c.ri];const blank=new Set();rIdx.forEach((ri,gr)=>t.cols.forEach((_,ci)=>{if(isBlank(t.rows[ri][ci+1]))blank.add(gr+':'+ci)}));
      return {rows:rIdx.map(ri=>t.rows[ri][0]),cols:t.cols,blank,good:same.filter(x=>rIdx.includes(x.ri)).map(x=>[rIdx.indexOf(x.ri),x.ci])}})(),
-    key:t.id+'|'+t.rows[c.ri][0]+'|'+t.cols[c.ci],answer:same.map(x=>[rowDim?t.rows[x.ri][0]:'',colDim?t.cols[x.ci]:''].filter(Boolean).join(' · ')).join('  or  '),tid:t.id});
+    t,cell:{r:t.rows[c.ri][0],c:t.cols[c.ci]},key:t.id+'|'+t.rows[c.ri][0]+'|'+t.cols[c.ci],answer:same.map(x=>[rowDim?t.rows[x.ri][0]:'',colDim?t.cols[x.ci]:''].filter(Boolean).join(' · ')).join('  or  '),tid:t.id});
   }else{
    const label=[t.rows.length>1||t.rowKind==='verb'?t.rows[c.ri][0]:'',t.cols.length>1?t.cols[c.ci]:''].filter(Boolean).join(' · ');
    const others=[...new Set(cells.filter(x=>x.t!==c.t).sort((a,b)=>((a.ci===c.ci)+(a.ri===c.ri)>(b.ci===c.ci)+(b.ri===c.ri)?-1:1)+Math.random()-.5).map(x=>x.t))];
    const near=others.filter(o=>{const x=cells.find(y=>y.t===o);return x.ci===c.ci||x.ri===c.ri});
    const ds=shuf(near).slice(0,3);for(const o of shuf(others)){if(ds.length>=3)break;if(!ds.includes(o))ds.push(o)}
-   out.push({prompt:label,pgk:/[Ͱ-῿]/.test(label),ctx:t.title+' · '+t.sub,sub:'Choose the correct form',opts:shuf([c.t,...ds]).map(o=>({t:o,gk:true,ok:o===c.t})),key:t.id+'|'+t.rows[c.ri][0]+'|'+t.cols[c.ci],answer:c.t,answerGk:true,tid:t.id});
+   out.push({prompt:label,pgk:/[Ͱ-῿]/.test(label),ctx:t.title+' · '+t.sub,sub:'Choose the correct form',t,cell:{r:t.rows[c.ri][0],c:t.cols[c.ci]},opts:shuf([c.t,...ds]).map(o=>({t:o,gk:true,ok:o===c.t})),key:t.id+'|'+t.rows[c.ri][0]+'|'+t.cols[c.ci],answer:c.t,answerGk:true,tid:t.id});
   }});
  return out}
 function pQuiz(ts,mode,n=12){
@@ -1224,7 +1230,7 @@ function renderProg(){
  <div class="bars">${pts.map(t=>{const b=(S.p[t.id]||{}).best;return `<div class="bar" style="grid-template-columns:minmax(8em,16em) minmax(0,1fr) 3.5em"><span><span class="muted">${esc(t.group)} · </span>${esc(t.title)}</span><span class="tr"><i style="width:${b||0}%;background:var(--blue)"></i></span><span class="v">${b==null?'–':b+'%'}</span></div>`}).join('')}</div>
  <div style="margin-top:28px"><button class="btn alt" id="reset">Reset all progress</button></div>`;
  $('#reset').onclick=()=>{const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="panel"><h3>Reset all progress?</h3><p>This clears mastery, scores and streaks in this browser. It can't be undone.</p><div class="row"><button class="btn acc" id="ry">Reset</button><button class="btn alt" id="rn">Cancel</button></div></div>`;document.body.append(m);
-  m.querySelector('#rn').onclick=()=>m.remove();m.querySelector('#ry').onclick=()=>{S.w={};S.p={};S.days={};S.blitz=0;S.miss={};save();m.remove();drawStreak();renderProg()}};
+  m.querySelector('#rn').onclick=()=>m.remove();m.querySelector('#ry').onclick=()=>{S.w={};S.p={};S.days={};S.blitz=0;S.miss={};S.coach={};S.pairs={};save();m.remove();drawStreak();renderProg()}};
 }
 
 // ================= features: misses, review, hints, games
@@ -1282,7 +1288,7 @@ function startTrouble(){const keys=Object.keys(S.miss||{});
 function startEndings(){const max=maxSel();
  const items=ENDINGS.map(E=>({...E,r:E.r.filter(r=>r[1]<=max)})).filter(E=>E.r.length);
  const mk=E=>{const L=E.k==='n'?NOUN_LABELS:VERB_LABELS;const good=[...new Set(E.r.map(r=>L.indexOf(r[0])))];
-  return {prompt:E.e,pgk:true,ctx:E.k==='n'?'A noun, adjective or pronoun ending':'A verb ending',sub:'Tap every possibility you have met so far',multi:{label:E.k==='n'?'Case & number':'Person & number',opts:L,correct:good},answer:[...new Set(E.r.map(r=>r[0]))].join(', '),
+  return {ending:E,prompt:E.e,pgk:true,ctx:E.k==='n'?'A noun, adjective or pronoun ending':'A verb ending',sub:'Tap every possibility you have met so far',multi:{label:E.k==='n'?'Case & number':'Person & number',opts:L,correct:good},answer:[...new Set(E.r.map(r=>r[0]))].join(', '),
    explain:'<ul class="exl">'+E.r.map(r=>`<li>${esc(r[0])} – <span class="gk">${esc(r[2])}</span>${r[1]>2?` <span class="muted small">(ch. ${r[1]})</span>`:''}</li>`).join('')+'</ul>'}};
  const go=()=>runQuiz({title:'Ending detective',qs:pick(items,12).map(mk),onAnswer:()=>tick()});window.__again=go;go()}
 
@@ -1310,7 +1316,7 @@ function startBuild(){const max=maxSel();const R=RECIPES.filter(r=>r.ch<=max);
    `<div class="fb" id="bfb"></div><div class="row" style="justify-content:center;margin-top:10px">${S.fast&&!checked?'<span class="small muted">Choose the ending last – it checks automatically.</span><button class="btn" id="bchk" hidden>Check</button>':`<button class="btn" id="bchk" ${ch.end&&!checked?'':'disabled'}>Check</button>`}${checked?'<button class="btn alt" id="bnx">Next →</button>':''}</div>`}
    <p class="small muted" style="margin-top:12px">Stem λυ‑. <button class="linkb" data-h="verb-slots">[?] How the slots work</button></p></div>`;
   $('#stg').querySelectorAll('.chip[data-k]').forEach(b=>b.onclick=()=>{if(checked)return;ch[b.dataset.k]=b.dataset.v;draw();if(S.fast&&!free&&b.dataset.k==='end'&&$('#bchk'))$('#bchk').click()});
-  if(!free){if($('#bchk'))$('#bchk').onclick=()=>{const r=tgt.r;const ok=ch.aug===r.aug&&ch.red===r.red&&ch.mk===r.mk&&ch.end===r.end[tgt.p];checked=true;if(ok)score++;tick();
+  if(!free){if($('#bchk'))$('#bchk').onclick=()=>{const r=tgt.r;const ok=ch.aug===r.aug&&ch.red===r.red&&ch.mk===r.mk&&ch.end===r.end[tgt.p];checked=true;if(ok)score++;else coachBuild(r,tgt.p,{...ch});tick();
     const right=r.aug+r.red+'λυ'+r.mk+r.end[tgt.p];draw();const fb=$('#bfb');fb.className='fb '+(ok?'ok':'no');
     if(ok&&S.fast)adv=setTimeout(()=>{const n=$('#bnx');n&&n.click()},900);
     fb.innerHTML=ok?`Right: <span class="gk" style="font-size:1.3em">${esc(right)}</span>`:`You built <span class="gk">${esc(form())}</span>${ident().length?' = '+esc(ident().join(' or ')):' (not a real form)'} · Answer: <span class="gk" style="font-size:1.3em">${esc(right)}</span> (${[r.aug&&'augment '+r.aug,r.red&&'reduplication '+r.red,r.mk&&'marker '+r.mk,'ending '+r.end[tgt.p]].filter(Boolean).join(' + ')})`};
@@ -1322,14 +1328,14 @@ function startBuild(){const max=maxSel();const R=RECIPES.filter(r=>r.ch<=max);
 const PF={t:['Present','Imperfect','Future','Aorist','Perfect'],v:['active','middle','passive'],m:['indicative','subjunctive','imperative'],p:['1st','2nd','3rd'],n:['sg.','pl.'],c:['Nom.','Acc.','Gen.','Dat.'],g:['masc.','fem.','neut.']};
 const pstr=p=>p.m==='participle'?`${p.t} ${p.v} participle, ${p.c} ${p.n} ${p.g}`:p.t?`${p.t} ${p.v} ${p.m}, ${p.p} ${p.n}`:`${p.c} ${p.n}${p.g&&p.g!=='–'?' '+p.g:''}`;
 function validP(p){if(!p.t)return true;if(p.m==='participle')return p.t!=='Imperfect'&&p.t!=='Future';if(p.m!=='indicative'&&(p.t==='Imperfect'||p.t==='Future'||p.t==='Perfect'))return false;if(p.m==='imperative'&&p.p==='1st')return false;return true}
-function perturb(p){const keys=Object.keys(p).filter(k=>PF[k]&&!(k==='g'&&p.g==='–')&&!(k==='m'&&p.m==='participle'));const out=new Set();let guard=0;
+function perturbP(p){const keys=Object.keys(p).filter(k=>PF[k]&&!(k==='g'&&p.g==='–')&&!(k==='m'&&p.m==='participle'));const out=new Set();let guard=0;
  while(out.size<3&&guard++<200){const q={...p};const n=Math.random()<.7?1:2;for(let i=0;i<n;i++){const k=keys[Math.floor(Math.random()*keys.length)];const vals=PF[k].filter(v=>v!==q[k]);q[k]=vals[Math.floor(Math.random()*vals.length)]}
-  const s=pstr(q);if(validP(q)&&s!==pstr(p))out.add(s)}return [...out]}
+  const s=pstr(q);if(validP(q)&&s!==pstr(p)&&![...out].some(o=>pstr(o)===s))out.add(q)}return [...out]}
 function startVerse(){const max=maxSel();
  const vs=VERSES.map(v=>({...v,q:v.q.filter(q=>q.ch<=max)})).filter(v=>v.q.length);
  if(!vs.length){toast('Verses unlock from chapter 3.');return}
  const go=()=>{const qs=[];for(const v of shuf(vs)){for(const q of v.q){const i=v.tx.indexOf(q.w);const html=esc(v.tx.slice(0,i))+'<mark>'+esc(q.w)+'</mark>'+esc(v.tx.slice(i+q.w.length));
-   const right=pstr(q.p);qs.push({promptHTML:`<div class="verse gk">${html}</div>`,ctx:v.ref,sub:`Parse the highlighted word`,opts:shuf([right,...perturb(q.p)]).map(t=>({t,ok:t===right})),answer:right,
+   const right=pstr(q.p);qs.push({promptHTML:`<div class="verse gk">${html}</div>`,ctx:v.ref,sub:`Parse the highlighted word`,vp:q.p,vw:q.w,opts:shuf([q.p,...perturbP(q.p)]).map(p=>({t:pstr(p),ok:pstr(p)===right,p})),answer:right,
     explain:`<span class="gk">${esc(q.w)}</span> from <span class="gk">${esc(q.lem)}</span>. ${q.note?esc(q.note)+' ':''}<div class="small muted" style="margin-top:6px">${esc(v.ref)}: ${esc(v.tr)}</div>`})}
    if(qs.length>=12)break}
   runQuiz({title:'Read a verse',qs,onAnswer:()=>tick()})};window.__again=go;go()}
@@ -1360,10 +1366,178 @@ function startClass(){
 const GAMES=[['real','Parse real words','Forms of your chapter’s vocabulary, not just λυω'],['endings','Ending detective','One ending, every possibility'],['build','Build-a-verb','Assemble augment, marker and ending'],['verse','Read a verse','Parse words in New Testament verses'],['trouble','Trouble spots','Re-test the forms you got wrong']];
 function launchGame(g){({real:startReal,endings:startEndings,build:startBuild,verse:startVerse,trouble:startTrouble,class:startClass})[g]()}
 
+// ================= COACH: notice repeated mistakes, explain, drill until fixed
+const CP={
+ 'v-pres-fut':{t:'Present or future?',a:'Verbs',ch:6,h:'markers',why:'Both use the same endings. The future adds σ before them: λυομεν / λυσομεν. Watch for σ hidden inside ξ or ψ: κηρυξω, γραψω.',d:{k:'col',a:/^Present/,b:/^Future/,la:'Present',lb:'Future'}},
+ 'v-pres-impf':{t:'Present or imperfect?',a:'Verbs',ch:6,h:'augment',why:'The imperfect adds the augment (ἐ‑ or a lengthened first vowel) and uses past endings: λυομεν / ἐλυομεν, ἀκουει / ἠκουε.',d:{k:'col',a:/^Present/,b:/^Imperfect/,la:'Present',lb:'Imperfect'}},
+ 'v-impf-aor':{t:'Imperfect or aorist?',a:'Verbs',ch:6,h:'second-aorist',why:'Both have the augment. The 1st aorist adds σ with α‑endings (ἐλυσαμεν); the imperfect keeps the present stem with ο/ε (ἐλυομεν). For 2nd aorists compare the stem: ἐβαλλον (imperfect, like βαλλω) / ἐβαλον (aorist).',d:{k:'col',a:/^Imperfect/,b:/^Aorist(?! Passive)/,la:'Imperfect',lb:'Aorist'}},
+ 'v-perfect':{t:'Spotting the perfect',a:'Verbs',ch:16,h:'perfect-meaning',why:'The perfect has reduplication at the front (λε‑, πε‑, γε‑) and, in the active, κα before the ending: λελυκαμεν. The aorist has the augment instead: ἐλυσαμεν.',d:{k:'col',a:/^Perfect/,b:/^Aorist(?! Passive)/,la:'Perfect',lb:'Aorist'}},
+ 'v-act-pass':{t:'Active or passive?',a:'Verbs',ch:15,h:'voice',why:'The aorist passive has θη with active‑looking endings (ἐλυθημεν); the future passive has θησ with middle endings (λυθησομεθα). No θ, no passive (in those tenses).',d:{k:'cross',pairs:[['v_ind_act','Aorist','v_ind_pass','Aorist'],['v_ind_act','Future','v_ind_pass','Future']],la:'Active',lb:'Passive'}},
+ 'v-mid-pass':{t:'Middle or passive?',a:'Verbs',ch:15,h:'voice',why:'In the present, imperfect and perfect one form serves for both – context decides. Only the aorist and future differ: middle ἐλυσαμην, λυσομαι; passive ἐλυθην, λυθησομαι (θ!).',d:{k:'cross',pairs:[['v_ind_mid','Aorist','v_ind_pass','Aorist'],['v_ind_mid','Future','v_ind_pass','Future']],la:'Middle',lb:'Passive'}},
+ 'v-mood':{t:'Indicative or subjunctive?',a:'Verbs',ch:17,h:'subjunctive',why:'The subjunctive lengthens the connecting vowel: ο → ω, ε → η, ει → ῃ (λυομεν / λυωμεν, λυει / λυῃ) and never has an augment. Expect it after ἱνα, ἐαν, ὁταν.',d:{k:'cross',pairs:[['v_ind_act','Present','v_subj','Present Active'],['v_ind_pass','Present','v_subj','Present Mid./Pass.']],la:'Indicative',lb:'Subjunctive'}},
+ 'v-1sg-3pl':{t:'ἐλυον: “I” or “they”?',a:'Verbs',ch:6,h:'four-endings',why:'In the imperfect and the 2nd aorist the 1st singular and 3rd plural are the same form (ἐλυον, ἐβαλον). Only the context – a plural subject, or “I” – can decide.',d:{k:'row',a:'1st sg.',b:'3rd pl.'}},
+ 'v-number':{t:'Singular or plural (verbs)?',a:'Verbs',ch:2,h:'four-endings',why:'Plural endings are the longer ones: ‑μεν, ‑τε, ‑ουσι(ν) / ‑ν, ‑σαν; middle ‑μεθα, ‑σθε, ‑νται/‑ντο.',d:{k:'rowsame'}},
+ 'v-person':{t:'Which person?',a:'Verbs',ch:2,h:'four-endings',why:'Learn the key letters: 1st person μ (‑μεν, ‑μαι, ‑μην, ‑μεθα), 2nd person ς / ‑τε / ‑σθε, 3rd person ει / τ (‑ται, ‑το) / ‑νται, ‑ουσι.',d:{k:'pq',tabs:t=>t.rowKind==='person',mode:'parse'}},
+ 'v-tense':{t:'Mixing up tenses',a:'Verbs',ch:6,h:'verb-slots',why:'Work through the slots: augment? (past) reduplication? (perfect) marker σ / κ / θ? Then the ending set. Each slot narrows the tense down.',d:{k:'pq',tabs:t=>/^v_ind/.test(t.id),mode:'find'}},
+ 'v-endingset':{t:'Choosing the right ending set',a:'Verbs',ch:8,h:'four-endings',why:'Only four sets: primary active, primary middle, secondary active, secondary middle. Present/future/perfect take primary; imperfect/aorist take secondary. The aorist passive takes active endings, the future passive middle ones.',d:{k:'pq',tabs:t=>/^v_ind/.test(t.id),mode:'find'}},
+ 'v-augment':{t:'Using the augment',a:'Verbs',ch:6,h:'augment',why:'The augment marks past time and appears only in the indicative imperfect, aorist (and pluperfect). No augment on the present, future or perfect – or on aorist participles, infinitives and subjunctives.',d:{k:'col',a:/^Present/,b:/^Imperfect/,la:'Present',lb:'Imperfect'}},
+ 'v-pp':{t:'Principal parts',a:'Verbs',ch:11,h:'principal-parts',why:'Irregular verbs change their stem from tense to tense; the principal parts must be learnt by heart. Say them aloud as a chant: ἐρχομαι, ἐλευσομαι, ἠλθον, ἐληλυθα.',d:{k:'pq',tabs:t=>t.id==='pp'||t.id==='aor2',mode:'parse'}},
+ 'v-mi':{t:'Which ‑μι verb?',a:'Verbs',ch:19,h:'mi-verbs',why:'Strip the reduplication to find the stem: διδ‑ → δο/δω (give), τιθ‑ → θε/θη (place), ἱστ‑ → στα/στη (stand).',d:{k:'pq',tabs:t=>/^mi_/.test(t.id)&&testable(t),mode:'parse'}},
+ 'n-gensg-accpl':{t:'‑ας / ‑ης: genitive singular or accusative plural?',a:'Nouns',ch:3,h:'ambiguous-endings',why:'ἡμερας can be genitive singular or accusative plural. Let the article decide: της ἡμερας / τας ἡμερας.',d:{k:'row',a:'Gen. sg.',b:'Acc. pl.'}},
+ 'n-nom-acc':{t:'Nominative or accusative?',a:'Nouns',ch:3,h:'noun-endings',why:'Masculine ‑ος / ‑ον, feminine ‑η / ‑ην; plural ‑οι / ‑ους, ‑αι / ‑ας. Neuters never distinguish them (ἐργον, ἐργα): look for the verb’s subject instead.',d:{k:'rowpairs',pairs:[['Nom. sg.','Acc. sg.'],['Nom. pl.','Acc. pl.']]}},
+ 'n-number':{t:'Singular or plural (nouns)?',a:'Nouns',ch:3,h:'noun-endings',why:'Plural markers: nom. ‑οι/‑αι/‑α/‑ες, acc. ‑ους/‑ας/‑α, gen. always ‑ων, dat. ‑οις/‑αις/‑σι(ν).',d:{k:'rowsame'}},
+ 'n-dative':{t:'Spotting the dative',a:'Nouns',ch:3,h:'noun-endings',why:'Every dative has an iota – written (‑οις, ‑αις, ‑ι, ‑σι) or subscript (‑ῳ, ‑ῃ, ‑ᾳ).',d:{k:'rowpairs',pairs:[['Dat. sg.','Gen. sg.'],['Dat. pl.','Gen. pl.'],['Dat. sg.','Nom. sg.']]}},
+ 'n-case':{t:'Mixing up cases',a:'Nouns',ch:3,h:'article-first',why:'Go back to the article: it shows each case ending in its clearest form (του, τῳ, τον…). Match the noun’s ending to the article’s.',d:{k:'pq',tabs:t=>t.rowKind==='case',mode:'parse'}},
+ 'n-gender':{t:'Masculine, feminine or neuter?',a:'Nouns',ch:3,h:'adjectives-agree',why:'In the article, adjectives and pronouns the gender shows in the ending: ‑ος/‑ου (masc.), ‑η/‑ης (fem.), ‑ον/‑α (neut.). Neuter = no ‑ς in nom. sg., ‑α in nom./acc. pl.',d:{k:'colgender'}},
+ 'n-decl':{t:'Mixing noun patterns',a:'Nouns',ch:3,h:'dict-form',why:'Each noun follows the pattern its dictionary form shows: genitive ‑ου → 2nd declension, ‑ης/‑ας → 1st, ‑ος → 3rd. Learn nouns with their genitive.',d:{k:'pq',tabs:t=>t.group==='Nouns',mode:'find'}},
+ 'endings-n':{t:'Ambiguous noun endings',a:'Nouns',ch:3,h:'ambiguous-endings',why:'Several endings can be more than one case (‑ας, ‑ης, ‑ος, ‑α, ‑ους). Know all the possibilities, then let the article and context choose.',d:{k:'endings',kind:'n'}},
+ 'endings-v':{t:'Verb endings',a:'Verbs',ch:2,h:'four-endings',why:'Some endings belong to more than one person or tense (‑ον = 1st sg. or 3rd pl.; ‑ῃ = 2nd sg. middle or 3rd sg. subjunctive). List every possibility, then use context.',d:{k:'endings',kind:'v'}},
+ 'gender':{t:'Which article goes with the noun?',a:'Nouns',ch:3,h:'dict-form',why:'Learn every noun with its article. Watch the traps: feminine nouns in ‑ος (ἡ ὁδος, ἡ ἐρημος), masculine nouns in ‑ης (ὁ προφητης), neuters in ‑μα (το ὀνομα).',d:{k:'gender'}},
+ 'vocab':{t:'Words you mix up',a:'Vocabulary',ch:1,h:'study-tips',why:'Pairs of words you have confused. Practising them side by side helps you notice the difference.',d:{k:'pairs'}},
+};
+const TRAPS=['v-pres-fut','v-1sg-3pl','n-gensg-accpl','n-nom-acc','v-impf-aor','n-gender','v-pp','v-act-pass','v-mid-pass','v-mood','v-perfect','v-mi'];
+
+const C=()=>S.coach||(S.coach={});
+const pairs=()=>S.pairs||(S.pairs={});
+const DAY=864e5;
+function cpState(id){return C()[id]||(C()[id]={m:[],h:0,ex:[]})}
+function coachMiss(id,ex){if(!CP[id])return;const s=cpState(id);s.m.push(Date.now());s.m=s.m.slice(-30);s.h=0;s.f=null;s.r=null;if(ex){s.ex.unshift(ex);s.ex=s.ex.slice(0,4)}save()}
+function coachHit(id){const s=cpState(id);s.h=(s.h||0)+1;if(s.h>=5&&!s.f){s.f=Date.now();s.r=Date.now()+7*DAY;save();return true}save();return false}
+const recent=s=>(s.m||[]).filter(t=>t>Date.now()-30*DAY).length;
+function cpStatus(id){const s=C()[id];if(!s)return 'none';if(s.f)return s.r&&s.r<=Date.now()?'recheck':'fixed';const n=recent(s);return n>=2?'active':n===1?'once':'none'}
+
+// --- classification
+const tenseOf=l=>(l.match(/Present|Future|Imperfect|Aorist|Perfect/)||[''])[0];
+const voiceOf=(l,t)=>{const x=l+' '+(t?t.title:'');return /Mid\.\/Pass|M\/P|Middle\/Passive/.test(l)?'mp':/Passive|Pass\./.test(x)?'pass':/Middle|Mid\./.test(x)?'mid':'act'};
+const moodOf=(l,t)=>{const x=l+' '+(t?t.title:'');return /Subjunctive/.test(x)?'subj':/Imperative/.test(x)?'impv':/Infinitive/.test(x)?'inf':'ind'};
+function colPid(t,A,B){
+ if(t.group==='-μι verbs'&&/^[τἱδ]/.test(A)&&/μι/.test(A))return 'v-mi';
+ if(/^(Masc|Fem|Neut)/.test(A)&&/^(Masc|Fem|Neut)/.test(B))return 'n-gender';
+ if(t.rowKind==='case')return 'n-decl';
+ const ma=moodOf(A,t),mb=moodOf(B,t);if(ma!==mb)return 'v-mood';
+ const ta=tenseOf(A),tb=tenseOf(B);const set=[ta,tb].sort().join('|');
+ if(ta===tb){const va=voiceOf(A,t),vb=voiceOf(B,t);if(va!==vb)return (va==='act'||vb==='act')?'v-act-pass':'v-mid-pass';return 'v-tense'}
+ if(set==='Future|Present')return 'v-pres-fut';if(set==='Imperfect|Present')return 'v-pres-impf';if(set==='Aorist|Imperfect')return 'v-impf-aor';if(ta==='Perfect'||tb==='Perfect')return 'v-perfect';return 'v-tense'}
+function rowPid(t,A,B){
+ if(t.rowKind==='person'){const pa=A.split(' ')[0],pb=B.split(' ')[0],na=A.split(' ')[1],nb=B.split(' ')[1];
+  if([A,B].sort().join('|')==='1st sg.|3rd pl.')return 'v-1sg-3pl';if(pa===pb&&na!==nb)return 'v-number';return 'v-person'}
+ if(t.rowKind==='case'){const [ca,na]=A.split(' '),[cb,nb]=B.split(' ');const set=[A,B].sort().join('|');
+  if(set==='Acc. pl.|Gen. sg.')return 'n-gensg-accpl';if([ca,cb].sort().join('|')==='Acc.|Nom.')return 'n-nom-acc';if(ca===cb&&na!==nb)return 'n-number';if(ca==='Dat.'||cb==='Dat.')return 'n-dative';return 'n-case'}
+ if(t.rowKind==='verb')return 'v-pp';return null}
+function cellLabels(t,ri,ci){return {r:t.rows[ri][0],c:t.cols[ci]}}
+function coachNote(Q,ok,info){
+ if(ok||!info||Q.coachSkip)return [];
+ const out=[];const add=(id,ex)=>{if(id&&!out.includes(id)){coachMiss(id,ex);out.push(id)}};
+ if(Q.w&&Q.opts&&info.k!=null&&Q.opts[info.k]&&Q.opts[info.k].w&&!Q.gender){const x=Q.opts[info.k].w,w=Q.w;const key=[w.id,x.id].sort().join('~');const P=pairs();P[key]=(P[key]||0)+1;coachMiss('vocab',w.lemma+' / '+x.lemma);return ['vocab']}
+ if(Q.gender){add('gender',`${Q.prompt} – you chose ${Q.opts[info.k].t.split(' ')[0]}, it is ${Q.answer.split(' ')[0]}`);return out}
+ if(Q.ending){add(Q.ending.k==='n'?'endings-n':'endings-v',Q.ending.e);return out}
+ if(Q.vp&&info.k!=null){const c=Q.vp,b=Q.opts[info.k].p;if(!b)return out;
+  if(c.t&&b.t&&c.t!==b.t){add(colPid({},c.t,b.t),`${Q.vw} – you said ${b.t}, it is ${c.t}`)}
+  else if(c.v&&b.v&&c.v!==b.v)add(c.v==='active'||b.v==='active'?'v-act-pass':'v-mid-pass',`${Q.vw} – you said ${b.v}, it is ${c.v}`);
+  else if(c.m&&b.m&&c.m!==b.m)add('v-mood',`${Q.vw} – you said ${b.m}, it is ${c.m}`);
+  else if(c.c&&b.c&&(c.c!==b.c||c.n!==b.n))add(rowPid({rowKind:'case'},c.c+' '+c.n,b.c+' '+b.n),`${Q.vw} – you said ${b.c} ${b.n}, it is ${c.c} ${c.n}`);
+  else if(c.p&&b.p)add(rowPid({rowKind:'person'},c.p+' '+c.n,b.p+' '+b.n),`${Q.vw} – you said ${b.p} ${b.n}, it is ${c.p} ${c.n}`);
+  else if(c.g&&b.g&&c.g!==b.g)add('n-gender',`${Q.vw} – you said ${b.g}, it is ${c.g}`);
+  return out}
+ const t=Q.t;if(!t||!Q.cell)return out;
+ let ch=null;
+ if(info.grid){ch={r:Q.grid.rows[info.grid.r],c:Q.grid.cols[info.grid.c]}}
+ else if(info.dims){ch={r:Q.cell.r,c:Q.cell.c};Q.dims.forEach((d,di)=>{const v=d.opts[info.dims[di]];if(d.key==='ri')ch.r=v;else ch.c=v})}
+ else if(info.k!=null&&Q.opts){const f=Q.opts[info.k].t;const cs=cellsOf(t).filter(x=>x.t===f);if(cs.length){const best=cs.find(x=>t.rows[x.ri][0]===Q.cell.r)||cs.find(x=>t.cols[x.ci]===Q.cell.c)||cs[0];ch=cellLabels(t,best.ri,best.ci)}}
+ if(!ch)return out;
+ const form=Q.opts&&info.k!=null?Q.opts[info.k].t:Q.prompt;
+ const diff=(x)=>[ch.r!==Q.cell.r?x.r:'',ch.c!==Q.cell.c?x.c:''].filter(Boolean).join(', ');
+ const ex=Q.opts?`${Q.prompt} – you chose ${form}, it is ${Q.answer}`:`${Q.prompt} – you said ${diff(ch)}, it is ${diff(Q.cell)}`;
+ if(ch.r!==Q.cell.r)add(rowPid(t,Q.cell.r,ch.r),ex);
+ if(ch.c!==Q.cell.c)add(colPid(t,Q.cell.c,ch.c),ex);
+ return out}
+function coachBuild(r,p,ch){
+ const ex=`${r.k}, ${PERS6g[p]} – you built ${ch.aug+ch.red+'λυ'+ch.mk+ch.end}, it is ${r.aug+r.red+'λυ'+r.mk+r.end[p]}`;
+ if(ch.aug!==r.aug)coachMiss('v-augment',ex);
+ if(ch.mk!==r.mk){const m=[ch.mk,r.mk];if(m.includes('θ')||m.includes('θησ'))coachMiss('v-act-pass',ex);else if(r.k.startsWith('Future')||ch.mk==='σ'&&!r.aug)coachMiss('v-pres-fut',ex);else coachMiss('v-tense',ex)}
+ if(ch.red!==r.red)coachMiss('v-perfect',ex);
+ if(ch.end!==r.end[p])coachMiss('v-endingset',ex)}
+
+// --- drills
+function drillTables(){const max=maxSel();return [...PARADIGMS.filter(p=>testable(p)&&visible(p)).map(vis),...realSet().filter(t=>t.rowKind==='person'||t.rowKind==='case')]}
+function contrastQ(t,A,B,la,lb,ctx){const same=A.f===B.f;const side=Math.random()<.5;const f=side?A.f:B.f;
+ const opts=[la,lb,'Either – same form'];const right=same?opts[2]:side?la:lb;
+ return {prompt:f,pgk:true,ctx,sub:'Which is it?',opts:opts.map(o=>({t:o,ok:o===right})),answer:right,coachSkip:true}}
+function drillQs(id,n=10){
+ const P=CP[id],D=P.d,ts=drillTables(),qs=[];
+ const cell=(t,ri,ci)=>t.rows[ri]&&!isBlank(t.rows[ri][ci+1])?{f:t.rows[ri][ci+1]}:null;
+ if(D.k==='col'){ts.forEach(t=>{const A=t.cols.map((c,i)=>i).filter(i=>D.a.test(t.cols[i])),B=t.cols.map((c,i)=>i).filter(i=>D.b.test(t.cols[i]));
+   A.forEach(a=>B.forEach(b=>{if(voiceOf(t.cols[a],t)!==voiceOf(t.cols[b],t))return;t.rows.forEach((r,ri)=>{const x=cell(t,ri,a),y=cell(t,ri,b);if(x&&y)qs.push(()=>contrastQ(t,x,y,D.la,D.lb,`${t.title} · ${t.real?t.word.en:t.sub} · ${r[0]}`))})}))})}
+ else if(D.k==='cross'){D.pairs.forEach(([ta,ca,tb,cb])=>{const A=PARADIGMS.find(p=>p.id===ta),B=PARADIGMS.find(p=>p.id===tb);if(!A||!B||!visible(A)||!visible(B))return;const ia=A.cols.indexOf(ca),ib=B.cols.indexOf(cb);if(ia<0||ib<0)return;
+   if(colCh(A,ia)>maxSel()||colCh(B,ib)>maxSel())return;A.rows.forEach((r,ri)=>{const rb=B.rows.findIndex(x=>x[0]===r[0]);if(rb<0)return;const x=cell(A,ri,ia),y=cell(B,rb,ib);if(x&&y)qs.push(()=>contrastQ(A,x,y,D.la,D.lb,`${tenseOf(ca)||ca} · ${r[0]}`))})})}
+ else if(D.k==='row'||D.k==='rowpairs'||D.k==='rowsame'){const prs=D.k==='row'?[[D.a,D.b]]:D.k==='rowpairs'?D.pairs:null;
+  ts.forEach(t=>{if(t.rowKind!=='person'&&t.rowKind!=='case')return;if(id.startsWith('v-')&&t.rowKind!=='person')return;if(id.startsWith('n-')&&t.rowKind!=='case')return;
+   const labs=t.rows.map(r=>r[0]);const myPairs=prs||labs.map(l=>[l,l.replace('sg.','PL').replace('pl.','sg.').replace('PL','pl.')]).filter(([a,b])=>a<b&&labs.includes(b));
+   myPairs.forEach(([a,b])=>{const ra=labs.indexOf(a),rb=labs.indexOf(b);if(ra<0||rb<0)return;t.cols.forEach((c,ci)=>{const x=cell(t,ra,ci),y=cell(t,rb,ci);if(x&&y)qs.push(()=>contrastQ(t,x,y,a,b,`${t.title} · ${t.real?t.word.en:t.sub}${t.cols.length>1?' · '+c:''}`))})})})}
+ else if(D.k==='colgender'){ts.forEach(t=>{const g=t.cols.map((c,i)=>i).filter(i=>/^(Masc|Fem|Neut)/.test(t.cols[i]));if(g.length<2)return;t.rows.forEach((r,ri)=>{for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++){const x=cell(t,ri,g[i]),y=cell(t,ri,g[j]);if(x&&y)qs.push(()=>contrastQ(t,x,y,t.cols[g[i]],t.cols[g[j]],`${t.title} · ${r[0]}`))}})})}
+ else if(D.k==='pq'){ts.filter(D.tabs).forEach(t=>pQs(t,D.mode).forEach(q=>qs.push(()=>({...q,coachSkip:true}))))}
+ else if(D.k==='endings'){const max=maxSel();const seen=new Set((C()[id]||{}).ex||[]);let items=ENDINGS.filter(E=>E.k===D.kind).map(E=>({...E,r:E.r.filter(r=>r[1]<=max)})).filter(E=>E.r.length);
+  const mine=items.filter(E=>seen.has(E.e));items=mine.length>=3?mine.concat(pick(items,3)):items;
+  items.forEach(E=>qs.push(()=>{const L=E.k==='n'?NOUN_LABELS:VERB_LABELS;return {prompt:E.e,pgk:true,ctx:'Tap every possibility',multi:{label:E.k==='n'?'Case & number':'Person & number',opts:L,correct:[...new Set(E.r.map(r=>L.indexOf(r[0])))]},answer:[...new Set(E.r.map(r=>r[0]))].join(', '),coachSkip:true}}))}
+ else if(D.k==='gender'){const nouns=WORDS.filter(w=>w.pos==='noun'&&w.gender&&w.ch<=maxSel());const traps=nouns.filter(w=>(w.gender==='fem'&&/ος$/.test(w.lemma))||(w.gender==='masc'&&/ης$/.test(w.lemma))||(w.gender==='neut'&&/μα$/.test(w.lemma)));
+  pick(traps,6).concat(pick(nouns,6)).forEach(w=>qs.push(()=>{const disp=w.gr.replace(/,\s*(ὁ|ἡ|το|τα)$/,'');return {prompt:disp,pgk:true,sub:w.en,ctx:'Which article?',opts:['masc','fem','neut'].map(g=>({t:GEN[g]+'  ('+g+'.)',gk:true,ok:g===w.gender})),answer:GEN[w.gender]+' '+disp,answerGk:true,coachSkip:true}}))}
+ else if(D.k==='pairs'){Object.entries(pairs()).sort((a,b)=>b[1]-a[1]).slice(0,8).forEach(([k])=>{const [a,b]=k.split('~').map(i=>WORDS.find(w=>w.id===i));if(!a||!b)return;
+  [[a,b],[b,a]].forEach(([x,y])=>qs.push(()=>({prompt:x.gr,pgk:true,ctx:'Words you mix up',sub:'',opts:shuf([x,y]).map(z=>({t:z.enFull,ok:z===x})),answer:x.enFull,coachSkip:true,w:x})))})}
+ return shuf(qs).slice(0,n).map(f=>f())}
+function startDrill(id){const P=CP[id];const go=()=>{const qs=drillQs(id);if(!qs.length){toast('No questions for this yet at your chapter level.');return}
+  runQuiz({title:'Coach: '+P.t,qs,onAnswer:(Q,ok)=>{if(Q.w&&id==='vocab')mark(Q.w,ok);if(ok){if(coachHit(id))toast('Fixed! It will come back in a week to check.')}else coachMiss(id,Q.prompt+' → '+Q.answer);tick()}});
+  bindBack(()=>{go2('coach')})};window.__again=go;go()}
+const go2=v=>{view=v;render()};
+const coachActive=()=>Object.keys(CP).filter(id=>cpStatus(id)==='active'||cpStatus(id)==='recheck');
+
+// --- page
+function renderCoach(){const max=maxSel();
+ const act=Object.keys(CP).filter(id=>cpStatus(id)==='active').sort((a,b)=>recent(C()[b])-recent(C()[a]));
+ const rc=Object.keys(CP).filter(id=>cpStatus(id)==='recheck');
+ const fixed=Object.keys(CP).filter(id=>cpStatus(id)==='fixed');
+ const traps=TRAPS.filter(id=>CP[id].ch<=max&&(cpStatus(id)==='none'||cpStatus(id)==='once'));
+ const once=Object.keys(CP).filter(id=>cpStatus(id)==='once');
+ const card=(id,mode)=>{const P=CP[id],s=C()[id]||{};const n=recent(s);
+  return `<article class="panel ccard"><div class="row" style="justify-content:space-between;align-items:start;flex-wrap:nowrap;gap:12px"><div><span class="small muted">${esc(P.a)}</span><h3>${esc(P.t)}</h3></div>${mode==='active'?`<span class="cnt" title="Mistakes in the last 30 days">${n}×</span>`:''}</div>
+   <p>${esc(P.why)}</p>
+   ${mode==='active'&&id!=='vocab'&&s.ex&&s.ex.length?`<ul class="cex">${s.ex.slice(0,3).map(e=>`<li class="gk">${esc(e)}</li>`).join('')}</ul>`:''}
+   ${id==='vocab'?`<ul class="cex">${Object.entries(pairs()).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([k,v])=>{const [a,b]=k.split('~').map(i=>WORDS.find(w=>w.id===i));return a&&b?`<li><span class="gk">${esc(a.lemma)}</span> (${esc(a.en.split(/[;,]/)[0])}) / <span class="gk">${esc(b.lemma)}</span> (${esc(b.en.split(/[;,]/)[0])}) · ${v}×</li>`:''}).join('')}</ul>`:''}
+   <div class="row" style="gap:10px;margin-top:6px"><button class="btn" data-drill="${id}">${mode==='recheck'?'Check it’s still fixed':'Practise this'}</button><button class="hlink" data-h="${P.h}">[?] ${esc(HINTS[P.h].t)}</button>${mode==='active'||mode==='recheck'?`<span class="small muted">${'●'.repeat(Math.min(5,s.h||0))}${'○'.repeat(5-Math.min(5,s.h||0))} 5 right in a row to fix</span>`:''}</div></article>`};
+ app.innerHTML=`<div class="phead"><h2>Coach</h2><p class="muted">The Coach notices the mistakes you keep making, explains them, and gives you short drills until they are fixed. A fixed problem comes back after a week to check it has stuck.</p></div>
+ ${act.length?`<div class="sechead"><h2>Your top problems</h2><span class="small muted">From the last 30 days</span></div><div class="cgrid">${act.map(id=>card(id,'active')).join('')}</div>`:`<div class="panel" style="margin-top:18px"><b>No repeated mistakes yet.</b> Keep practising – every wrong answer in quizzes, paradigm tests, real-word parsing, verses and Build‑a‑verb is noted here. Meanwhile, try the common traps below.</div>`}
+ ${once.length?`<p class="small muted" style="margin-top:14px">Noticed once (listed above if it happens again): ${once.map(id=>esc(CP[id].t)).join(' · ')}</p>`:''}
+ ${rc.length?`<div class="sechead"><h2>Check it’s still fixed</h2></div><div class="cgrid">${rc.map(id=>card(id,'recheck')).join('')}</div>`:''}
+ ${traps.length?`<div class="sechead"><h2>Common traps up to chapter ${max}</h2><span class="small muted">Mistakes most learners make – worth a drill</span></div><div class="cgrid">${traps.map(id=>card(id,'trap')).join('')}</div>`:''}
+ ${fixed.length?`<div class="sechead"><h2>Fixed</h2></div><p>${fixed.map(id=>`<span class="tag">${esc(CP[id].t)}</span>`).join(' ')}</p>`:''}
+ <div class="sechead"><h2>Share with your teacher</h2></div>
+ <div class="panel"><div class="row"><label for="sname" class="lab">Your name</label><input type="text" id="sname" value="${esc(S.name||'')}" placeholder="Name" style="max-width:240px"><button class="btn" id="copyrep">Copy report</button><a class="btn alt" id="wa" target="_blank" rel="noopener">Send by WhatsApp</a></div>
+ <textarea id="rep" readonly rows="9" aria-label="Coach report" style="width:100%;margin-top:12px;font:14px/1.5 'Source Sans 3',system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px"></textarea>
+ <p class="small muted">The report is plain text: paste it into WhatsApp, email or your class chat. Nothing is sent automatically.</p></div>`;
+ const upd=()=>{const r=coachReport();$('#rep').value=r;$('#wa').href='https://wa.me/?text='+encodeURIComponent(r)};
+ $('#sname').oninput=e=>{S.name=e.target.value;save();upd()};upd();
+ $('#copyrep').onclick=()=>{const r=$('#rep');r.select();const done=()=>toast('Report copied – paste it to your teacher.');try{navigator.clipboard.writeText(r.value).then(done,()=>{document.execCommand('copy');done()})}catch(e){try{document.execCommand('copy');done()}catch(e2){toast('Select the text and copy it.')}}};
+ app.querySelectorAll('[data-drill]').forEach(b=>b.onclick=()=>startDrill(b.dataset.drill));
+}
+function coachReport(){const d=new Date();const max=maxSel();
+ const seen=WORDS.filter(w=>S.w[w.id]).length,mast=WORDS.filter(w=>((S.w[w.id]||{}).b||0)>=4).length;
+ const tot=Object.values(S.w).reduce((a,s)=>[a[0]+s.c,a[1]+s.x],[0,0]);
+ const act=Object.keys(CP).filter(id=>cpStatus(id)==='active'||cpStatus(id)==='recheck').sort((a,b)=>recent(C()[b])-recent(C()[a]));
+ const fixed=Object.keys(CP).filter(id=>cpStatus(id)==='fixed');
+ const prs=Object.entries(pairs()).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,v])=>{const [a,b]=k.split('~').map(i=>WORDS.find(w=>w.id===i));return a&&b?`${a.lemma} / ${b.lemma} (${v}×)`:''}).filter(Boolean);
+ const weakCh=Array.from({length:max},(_,i)=>i+1).map(c=>{const ws=WORDS.filter(w=>w.ch===c);return [c,Math.round(ws.filter(w=>((S.w[w.id]||{}).b||0)>=4).length/ws.length*100)]}).sort((a,b)=>a[1]-b[1]).slice(0,3);
+ const L=[`Duff Greek trainer – coach report`,`${S.name?S.name+' · ':''}${d.getDate()} ${d.toLocaleString('en',{month:'short'})} ${d.getFullYear()} · studying up to chapter ${max}`,
+  `Practice: ${streak()}-day streak · ${seen} words practised, ${mast} mastered · ${tot[0]+tot[1]?Math.round(tot[0]/(tot[0]+tot[1])*100):0}% answers correct`,'',
+  act.length?'Problems to work on:':'No repeated mistakes at the moment.',...act.map(id=>`- ${CP[id].t} – ${recent(C()[id])}× in 30 days${cpStatus(id)==='recheck'?' (re-check due)':` (drill: ${Math.min(5,C()[id].h||0)}/5)`}`)];
+ if(fixed.length)L.push('','Fixed: '+fixed.map(id=>CP[id].t).join('; '));
+ if(prs.length)L.push('','Words mixed up: '+prs.join('; '));
+ L.push('','Weakest vocabulary chapters: '+weakCh.map(([c,p])=>`ch. ${c} (${p}% mastered)`).join(', '));
+ return L.join('\n')}
+
+function drawCoachTab(){const b=document.querySelector('#tabs [data-v=coach]');if(!b)return;const n=coachActive().length;b.innerHTML='Coach'+(n?` <span class="badge">${n}</span>`:'')}
 // ================= boot
-window.addEventListener('hashchange',()=>{let v='';try{v=location.hash.slice(1)}catch(e){}if(['vocab','para','hints','prog'].includes(v)&&v!==view)go(v)});
+window.addEventListener('hashchange',()=>{let v='';try{v=location.hash.slice(1)}catch(e){}if(['vocab','para','coach','hints','prog'].includes(v)&&v!==view)go(v)});
 drawStreak();
-let h='';try{h=location.hash.slice(1)}catch(e){}go(['vocab','para','hints','prog'].includes(h)?h:'vocab');
+let h='';try{h=location.hash.slice(1)}catch(e){}go(['vocab','para','coach','hints','prog'].includes(h)?h:'vocab');
 }
 
 </script>
